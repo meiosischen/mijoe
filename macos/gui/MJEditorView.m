@@ -312,6 +312,15 @@ static const CGFloat padding = 8;
     [self.session request:MIJOE_GUI_MOUSE path:[NSString stringWithFormat:@"%d;%d;%d",kind,column,row] completion:nil];
 }
 - (void)mouseDown:(NSEvent *)event { [self mouseAt:event button:1 pressed:YES]; }
+- (void)rightMouseDown:(NSEvent *)event {
+    if(self.displayFrozen)return;
+    [self flushScrollBeforeInput];
+    NSPoint point=[self convertPoint:event.locationInWindow fromView:nil];
+    int row=MAX(0,(int)floor((point.y-padding)/_cellHeight));
+    int column=MAX(0,(int)floor((point.x-padding)/_cellWidth));
+    [self.session request:MIJOE_GUI_MOUSE path:[NSString stringWithFormat:@"5;%d;%d",column,row] completion:nil];
+}
+- (void)rightMouseUp:(NSEvent *)event { }
 - (void)mouseDragged:(NSEvent *)event { [self mouseAt:event button:0 pressed:YES]; }
 - (void)mouseUp:(NSEvent *)event { [self mouseAt:event button:1 pressed:NO]; }
 - (void)flushScrollInput {

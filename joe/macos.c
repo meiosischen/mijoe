@@ -192,6 +192,8 @@ static void gui_report(unsigned long id, int ok, const char *error, const char *
     json = vsncpy(sv(json),sz(number));
     sprintf(number,",\"recentActive\":%s,\"recentCount\":%d,\"recentSelected\":%d,\"recentTop\":%d,\"recentRows\":%d",mj_recent_active() ? "true" : "false",mj_recent_count(),mj_recent_selected(),mj_recent_top(),mj_recent_rows());
     json=vsncpy(sv(json),sz(number));
+    sprintf(number,",\"contextActive\":%s,\"contextKind\":%d,\"contextCount\":%d,\"contextSelected\":%d,\"contextTop\":%d",mj_context_active() ? "true" : "false",mj_context_kind(),mj_context_count(),mj_context_selected(),mj_context_top());
+    json=vsncpy(sv(json),sz(number));
 	sprintf(number,",\"linePercent\":%d,\"temporaryHighlights\":%d",tw_line_percent(bw),vim_temp_count(bw->b));
     json=vsncpy(sv(json),sz(number));
     sprintf(number,",\"grepActive\":%s,\"grepCount\":%d,\"grepSelected\":%d,\"grepColumn\":%d,\"grepMaxColumn\":%d",vim_grep_active() ? "true" : "false",vim_grep_count(),vim_grep_selected(),vim_grep_column(),vim_grep_max_column());
@@ -299,6 +301,17 @@ int mijoe_macos_gui_action(va_list args)
 			error = "Invalid typography values.";
 		else { gui_font_size = font; gui_line_spacing = spacing; }
 	}
+    else if (mj_context_active() && action==MIJOE_GUI_MOUSE) {
+        int event,column,row;
+        if(sscanf(path,"%d;%d;%d",&event,&column,&row)!=3)error="Invalid mouse position.";
+        else {mj_context_mouse(event,column,row);mj_context_key(VIM_UNKNOWN);}
+    }
+    else if (mj_context_active() && action==MIJOE_GUI_SCROLL) {
+        int amount=atoi(path),steps=abs(amount);if(steps>20)steps=20;
+        while(steps--)mj_context_key(amount>0 ? VIM_UP : VIM_DOWN);
+    }
+    else if (mj_context_active() && action!=MIJOE_GUI_QUIT && action!=MIJOE_GUI_DISCARD)
+        error="Close the context menu with Enter or Esc before using this command.";
     else if (mj_recent_active() && action==MIJOE_GUI_MOUSE) {
         int event,column,row;
         if (sscanf(path,"%d;%d;%d",&event,&column,&row)!=3) error="Invalid mouse position.";
@@ -313,6 +326,7 @@ int mijoe_macos_gui_action(va_list args)
 		if (sscanf(path, "%d;%d;%d", &event, &column, &row) != 3 ||
 		    column < 0 || column > 999 || row < 0 || row > 499) error = "Invalid mouse position.";
         else if (event==4 && tw_path_hit(column,row)) tw_path_mouse(1,column,row,2);
+        else if(event==5)mj_context_open(column,row);
 		else if (event == 1 || event==4) { if (!tw_path_hit(column,row)) vim_gui_mouse_prepare(); mousedn(column + 1, row + 1); }
 		else if (event == 2) mousedrag(column + 1, row + 1);
 		else if (event == 3) mouseup(column + 1, row + 1);

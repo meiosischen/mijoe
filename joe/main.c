@@ -15,7 +15,11 @@
 char *exmsg = NULL;		/* Message to display when exiting the editor */
 char *xmsg;			/* Message to display when starting the editor */
 int usexmouse=0;
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+int xmouse=1; /* Context menus need terminal mouse reports; --mouse opts out. */
+#else
 int xmouse=0;
+#endif
 int nonotice;
 int noexmsg = 0;
 int pastehack;
@@ -81,6 +85,9 @@ void edupd(int flg)
 		w = (W *) (w->link.next);
 	} while (w != maint->curwin);
 	/* Set cursor position */
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+    if (!mj_context_render(maint))
+#endif
 	if (!mj_recent_render(maint) && !vim_grep_render(maint)) cpos(maint->t, maint->curwin->x + maint->curwin->curx, maint->curwin->y + maint->curwin->cury);
 #if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
     mijoe_macos_gui_frame(0);
@@ -195,6 +202,9 @@ int edloop()
 			co_call(mijoe_macos_gui_action);
 			continue;
 		}
+#endif
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+        if (mj_context_active() && (maint->curwin->watom->what & TYPETW)) { c=macro_decoded ? c : vim_readkey(c); co_call(mj_context_input,c); continue; }
 #endif
         if (mj_recent_active()) { c=macro_decoded ? c : vim_readkey(c); co_call(mj_recent_input,c); continue; }
         if (vim_grep_active() || vim_substitute_active()) { c=macro_decoded ? c : vim_readkey(c); vim_macro_capture(c,1); co_call(vim_input,c); vim_macro_applied(); continue; }
@@ -490,7 +500,11 @@ void setup_mouse()
 	char *s;
 
 	/* initialize mouse support */
-	if (xmouse && (s=(char *)getenv("TERM")) && strstr(s,"xterm"))
+	if (xmouse && (s=(char *)getenv("TERM")) && (strstr(s,"xterm")
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+        || strstr(s,"screen") || strstr(s,"tmux")
+#endif
+        ))
 		usexmouse=1;
 #else
 	usexmouse = xmouse;

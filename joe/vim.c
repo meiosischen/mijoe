@@ -3210,6 +3210,79 @@ static int dispatch(BW *bw, int key)
 }
 
 #if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+char *vim_context_selection(BW *bw)
+{
+    char *raw,*utf8,*copy;
+    ptrdiff_t length;
+    B *block=NULL;
+    if(!markv(0) || markb->b!=bw->b)return NULL;
+    if(square) {
+        block=pextrect(markb,markk->line-markb->line+1,markk->xcol);
+        length=block->eof->byte;
+        if(length>16*1024*1024){brm(block);return NULL;}
+        raw=brs(block->bof,length);brm(block);
+    } else {
+        length=markk->byte-markb->byte;
+        if(length<=0 || length>16*1024*1024)return NULL;
+        raw=brs(markb,length);
+    }
+    if(memchr(raw,0,length)){joe_free(raw);return NULL;}
+    utf8=my_iconv(NULL,utf8_map,raw,bw->b->o.charmap);
+    copy=*utf8 ? zdup(utf8) : NULL;obj_free(utf8);joe_free(raw);return copy;
+}
+
+int vim_context_open_file(BW *bw,const char *path)
+{
+    char *quoted=zdup(duplicate_backslashes(path,zlen(path)));
+    int result=open_file(bw,quoted);
+    joe_free(quoted);return result;
+}
+
+int vim_context_action(BW *bw,int action,const char *utf8)
+{
+    char *text=my_iconv(NULL,locale_map,utf8,utf8_map),*expression;
+    const char *p;
+    int result=0;
+    finish_unit();clear_pending();sequence_len=0;
+    if(action==1) {
+        vim_capture_selection();
+        if(!mijoe_macos_gui_copy_text(text)) {
+            FILE *clipboard=popen("/usr/bin/pbcopy","w");
+            if(!clipboard)result=-1;
+            else {
+                size_t amount=strlen(utf8);
+                int failed=fwrite(utf8,1,amount,clipboard)!=amount;
+                if(pclose(clipboard))failed=1;
+                result=failed ? -1 : 0;
+            }
+        }
+        message(result ? "Could not copy selection to clipboard" : "Selection copied to clipboard");
+    } else if(action==2) {
+        if(zlen(text)>16384){message("Selection exceeds the 16 KiB context grep limit");obj_free(text);return -1;}
+        expression=vsdupz("");
+        for(p=text;*p;++p) {
+            if(strchr("\\.^$[]*+?(){}|",(unsigned char)*p))expression=vsadd(expression,'\\');
+            expression=vsadd(expression,*p);
+        }
+        /* Bypass the Ex/pipe parser: spaces, quotes, -f and pipes are literal. */
+        clear_visual();mode=VM_NORMAL;
+        result=grep_open(bw,expression,0);
+    } else if(action==3) {
+        expression=vsdupz("\"");
+        for(p=text;*p;++p) {
+            if(*p=='\\' || *p=='"')expression=vsadd(expression,'\\');
+            expression=vsadd(expression,*p);
+        }
+        expression=vsadd(expression,'"');
+        result=temp_command(bw,expression);
+        /* A preceding grep uses pale search overlays. Let the explicitly
+         * requested temporary highlight become visible instead of masking it. */
+        if(!result){search_highlight=0;updall();}
+    }
+    if(mode==VM_INSERT && !leave){record_key('i');start_unit();}
+    obj_free(text);return result;
+}
+
 int vim_gui_pasting(void)
 {
 	return paste;

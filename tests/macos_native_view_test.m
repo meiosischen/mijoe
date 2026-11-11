@@ -221,6 +221,23 @@ int main(int argc, const char *argv[]) {
         @try {
             NSDictionary *pathState=request(session,MIJOE_GUI_STATUS,nil);
             CGFloat cw=[[view valueForKey:@"cellWidth"] doubleValue],ch=[[view valueForKey:@"cellHeight"] doubleValue];
+            MJMousePayload *rightMouse=[MJMousePayload new];rightMouse.clickCount=1;
+            rightMouse.locationInWindow=[view convertPoint:NSMakePoint(8+7*cw,8+4*ch) toView:nil];
+            [view rightMouseDown:(NSEvent *)rightMouse];[view rightMouseUp:(NSEvent *)rightMouse];
+            NSDictionary *contextState=request(session,MIJOE_GUI_STATUS,nil);
+            check([contextState[@"contextActive"] boolValue] && [contextState[@"contextCount"] intValue]==2,@"native right click opens the shared context menu without moving or editing text");
+            [session sendText:@"\x1bgg0v2l"];
+            [view rightMouseDown:(NSEvent *)rightMouse];
+            contextState=request(session,MIJOE_GUI_STATUS,nil);
+            check([contextState[@"contextCount"] intValue]==5 && [contextState[@"mode"] isEqual:@"V"],@"native right click preserves the selected text and prepends Copy grep and highlight actions");
+            [session sendText:@"\r"];request(session,MIJOE_GUI_STATUS,nil);
+            check([[pasteboard stringForType:NSPasteboardTypeString] isEqual:@"bas"],@"native context Copy writes the actual selection into the system clipboard");
+            [view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"j\r"];
+            check([request(session,MIJOE_GUI_STATUS,nil)[@"grepCount"] intValue]==1,@"native selection grep opens the existing literal result picker");
+            [session sendText:@"\x1bgg0v2l"];[view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"jj\r\x1b"];
+            check([request(session,MIJOE_GUI_STATUS,nil)[@"temporaryHighlights"] intValue]==1 && coloredText(session,@"bas",0x000000,0xffff00),@"context highlight shows the selected phrase in yellow even after grep search overlays");
+            [session sendText:@"\x1b:clear-hl\r"];
+            [session sendText:@"\x1bgg0"];request(session,MIJOE_GUI_STATUS,nil);
             MJMousePayload *mouse=[MJMousePayload new];mouse.clickCount=2;
             mouse.locationInWindow=[view convertPoint:NSMakePoint(8+([pathState[@"pathColumn"] intValue]+1.5)*cw,8+0.5*ch) toView:nil];
             [view mouseDown:(NSEvent *)mouse];[view mouseUp:(NSEvent *)mouse];
