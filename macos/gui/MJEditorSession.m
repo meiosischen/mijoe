@@ -17,6 +17,7 @@
     pid_t _processID;
     dispatch_source_t _readSource, _writeSource, _responseSource, _processSource;
     NSMutableData *_input, *_responseBuffer;
+    NSUInteger _inputOffset;
     NSMutableDictionary<NSNumber *, void (^)(NSDictionary *)> *_pending;
     uint32_t _nextID;
     int _rows, _columns;
@@ -27,6 +28,9 @@
     BOOL _dirtyRows[500];
     int _dirtyStart[500], _dirtyEnd[500];
     NSUInteger _damageCount;
+    BOOL _pasteProgressActive;
+    NSUInteger _pastePrefixRemaining, _pasteBytesTotal, _pasteBytesWritten, _pasteGeneration;
+    CFAbsoluteTime _pasteLastPublish;
 
 }
 @property(nonatomic, readwrite) NSDictionary *state;
@@ -38,6 +42,8 @@
 - (void)addDamage:(VTermRect)rect;
 - (void)publishDamage;
 - (void)consumeOutput:(const char *)bytes length:(NSUInteger)length;
+- (void)request:(int)operation path:(NSString *)path timeout:(NSTimeInterval)timeout completion:(void (^)(NSDictionary *))completion;
+- (void)publishPasteProgress:(double)progress phase:(MJPasteProgressPhase)phase force:(BOOL)force;
 
 @end
 
@@ -152,6 +158,10 @@ static const VTermScreenCallbacks callbacks = {
         for (void (^completion)(NSDictionary *) in s->_pending.allValues)
             completion(@{ @"ok": @NO, @"error": @"编辑器已退出。" });
         [s->_pending removeAllObjects];
+        if (s->_pasteProgressActive) {
+            s->_pasteProgressActive=NO;
+            [s publishPasteProgress:0 phase:MJPasteProgressHidden force:YES];
+        }
         [s.delegate editor:s exited:WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)];
     });
     dispatch_resume(_processSource);
@@ -284,11 +294,33 @@ static const VTermScreenCallbacks callbacks = {
     }
 }
 - (void)flushInput {
-    while (_input.length && _running) {
-        ssize_t count = write(_master, _input.bytes, _input.length);
-        if (count > 0) [_input replaceBytesInRange:NSMakeRange(0, count) withBytes:NULL length:0];
+    NSUInteger total=0;
+    while (_inputOffset<_input.length && _running && total<1024*1024) {
+        NSUInteger pending=_input.length-_inputOffset;
+        NSUInteger batch=MIN(pending,1024*1024-total);
+        ssize_t count=write(_master,(const uint8_t *)_input.bytes+_inputOffset,batch);
+        if (count > 0) {
+            NSUInteger written=(NSUInteger)count;
+            _inputOffset+=written;total+=written;
+            if (_pasteProgressActive) {
+                NSUInteger prefix=MIN(written,_pastePrefixRemaining);
+                _pastePrefixRemaining-=prefix;written-=prefix;
+                if (written && _pasteBytesWritten<_pasteBytesTotal) {
+                    NSUInteger paste=MIN(written,_pasteBytesTotal-_pasteBytesWritten);
+                    _pasteBytesWritten+=paste;
+                    if (_pasteBytesWritten==_pasteBytesTotal)
+                        [self publishPasteProgress:1 phase:MJPasteProgressProcessing force:YES];
+                    else
+                        [self publishPasteProgress:(double)_pasteBytesWritten/_pasteBytesTotal phase:MJPasteProgressSending force:NO];
+                }
+            }
+        }
         else if (count < 0 && errno == EINTR) continue;
         else break;
+    }
+    if (_inputOffset==_input.length) { [_input setLength:0];_inputOffset=0; }
+    else if (_inputOffset>=1024*1024 && _inputOffset>=_input.length/2) {
+        [_input replaceBytesInRange:NSMakeRange(0,_inputOffset) withBytes:NULL length:0];_inputOffset=0;
     }
     if (!_input.length && _writeSource) { dispatch_source_cancel(_writeSource); _writeSource = nil; }
 }
@@ -311,8 +343,31 @@ static const VTermScreenCallbacks callbacks = {
     _batchingInput=nested;if (!nested) [self scheduleInput];
 }
 - (void)pasteText:(NSString *)text {
+    NSData *utf8=[text dataUsingEncoding:NSUTF8StringEncoding];
+    if (!utf8) return;
+    const uint8_t *bytes=utf8.bytes;NSUInteger lines=0;
+    for (NSUInteger n=0;n<utf8.length;++n) {
+        if (bytes[n]=='\n') ++lines;
+        else if (bytes[n]=='\r' && (n+1==utf8.length || bytes[n+1]!='\n')) ++lines;
+    }
+    if (utf8.length && bytes[utf8.length-1]!='\n' && bytes[utf8.length-1]!='\r') ++lines;
+    BOOL showProgress=lines>10000;
     BOOL nested=_batchingInput;_batchingInput=YES;
-    vterm_keyboard_start_paste(_terminal);[self sendText:text];vterm_keyboard_end_paste(_terminal);
+    NSUInteger before=_input.length-_inputOffset;
+    vterm_keyboard_start_paste(_terminal);[_input appendData:utf8];vterm_keyboard_end_paste(_terminal);
+    if (showProgress) {
+        NSUInteger generation=++_pasteGeneration;
+        _pasteProgressActive=YES;_pastePrefixRemaining=before;
+        _pasteBytesTotal=(_input.length-_inputOffset)-before;_pasteBytesWritten=0;_pasteLastPublish=0;
+        [self publishPasteProgress:0 phase:MJPasteProgressSending force:YES];
+        __weak typeof(self) weakSelf=self;
+        [self request:MIJOE_GUI_STATUS path:nil timeout:300 completion:^(NSDictionary *response) {
+            MJEditorSession *s=weakSelf;
+            if (!s || generation!=s->_pasteGeneration) return;
+            s->_pasteProgressActive=NO;
+            [s publishPasteProgress:0 phase:[response[@"ok"] boolValue] ? MJPasteProgressHidden : MJPasteProgressFailed force:YES];
+        }];
+    }
     _batchingInput=nested;if (!nested) [self scheduleInput];
 }
 - (void)sendKey:(VTermKey)key modifiers:(VTermModifier)modifiers {
@@ -337,6 +392,9 @@ static const VTermScreenCallbacks callbacks = {
     vterm_screen_flush_damage(_screen); [self publishDamage];
 }
 - (void)request:(int)operation path:(NSString *)path completion:(void (^)(NSDictionary *))completion {
+    [self request:operation path:path timeout:10 completion:completion];
+}
+- (void)request:(int)operation path:(NSString *)path timeout:(NSTimeInterval)timeout completion:(void (^)(NSDictionary *))completion {
     NSData *name = [(path ?: @"") dataUsingEncoding:NSUTF8StringEncoding];
     if (!_running || name.length >= 1000) {
         if (completion) completion(@{ @"ok": @NO, @"error": _running ? @"文件路径过长。" : @"编辑器已退出。" });
@@ -355,12 +413,19 @@ static const VTermScreenCallbacks callbacks = {
     [self sendText:[NSString stringWithFormat:@"%C%C", (unichar)0xdbff, (unichar)0xdffd]];
     if (!completion) return;
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         MJEditorSession *s = weakSelf;
         if (!s) return;
         void (^pending)(NSDictionary *) = s->_pending[identifier];
         if (pending) { [s->_pending removeObjectForKey:identifier]; pending(@{ @"ok": @NO, @"error": @"编辑器未响应，请先结束粘贴或关闭编辑器中的菜单。" }); }
     });
+}
+- (void)publishPasteProgress:(double)progress phase:(MJPasteProgressPhase)phase force:(BOOL)force {
+    if (![self.delegate respondsToSelector:@selector(editor:pasteProgress:phase:)]) return;
+    CFAbsoluteTime now=CFAbsoluteTimeGetCurrent();
+    if (!force && now-_pasteLastPublish<0.1) return;
+    _pasteLastPublish=now;
+    [self.delegate editor:self pasteProgress:MAX(0,MIN(progress,1)) phase:phase];
 }
 - (NSString *)screenText {
     size_t capacity = (size_t)_rows * _columns * 24 + 1;

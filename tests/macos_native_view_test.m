@@ -145,6 +145,12 @@ int main(int argc, const char *argv[]) {
             check([request(pasteSession,MIJOE_GUI_UNDO,nil)[@"ok"] boolValue],@"500-line paste is one undo unit");
             NSDictionary *undoState=request(pasteSession,MIJOE_GUI_SAVE,nil);
             check([undoState[@"mode"] isEqual:@"I"] && [NSData dataWithContentsOfFile:pasteFile].length==0,@"undo removes the whole paste and retains Insert mode");
+            NSString *compatibilityText=[NSString stringWithFormat:@"CRLF-A\r\nCR-B\rLF-C\nTAB\tCTRL-%C-UNICODE-中文😀e\u0301\n",(unichar)1];
+            [pasteSession pasteText:compatibilityText];
+            NSDictionary *compatibilityState=request(pasteSession,MIJOE_GUI_STATUS,nil);
+            check([compatibilityState[@"mode"] isEqual:@"I"],@"raw UTF-8 paste keeps CR LF tab control and Unicode inside Insert mode");
+            check([request(pasteSession,MIJOE_GUI_SAVE,nil)[@"ok"] boolValue] && [[NSString stringWithContentsOfFile:pasteFile encoding:NSUTF8StringEncoding error:NULL] isEqual:compatibilityText],@"raw UTF-8 paste preserves CRLF CR tab control and Unicode exactly");
+            check([request(pasteSession,MIJOE_GUI_UNDO,nil)[@"ok"] boolValue] && [request(pasteSession,MIJOE_GUI_SAVE,nil)[@"ok"] boolValue] && [NSData dataWithContentsOfFile:pasteFile].length==0,@"compatibility paste remains one undo unit");
         } @finally {
             [pasteboard500 clearContents];if(savedPasteboard500.count)[pasteboard500 writeObjects:savedPasteboard500];
         }

@@ -3,12 +3,20 @@
 #include "../gui_protocol.h"
 
 @class MJEditorSession;
+typedef NS_ENUM(NSInteger, MJPasteProgressPhase) {
+    MJPasteProgressHidden = 0,
+    MJPasteProgressSending,
+    MJPasteProgressProcessing,
+    MJPasteProgressFailed,
+};
+
 @protocol MJEditorSessionDelegate <NSObject>
 - (void)editorContentChanged:(MJEditorSession *)session;
 - (void)editor:(MJEditorSession *)session stateChanged:(NSDictionary *)state;
 - (void)editor:(MJEditorSession *)session exited:(int)status;
 @optional
 - (void)editor:(MJEditorSession *)session damagedRect:(VTermRect)rect;
+- (void)editor:(MJEditorSession *)session pasteProgress:(double)progress phase:(MJPasteProgressPhase)phase;
 @end
 
 @interface MJEditorSession : NSObject

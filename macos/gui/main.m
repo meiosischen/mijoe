@@ -16,6 +16,9 @@
 @property(nonatomic) BOOL largePromptVisible;
 @property(nonatomic) NSDictionary *previousState;
 @property(nonatomic, copy) NSString *temporaryTitle;
+@property(nonatomic, strong) NSVisualEffectView *pastePanel;
+@property(nonatomic, strong) NSProgressIndicator *pasteIndicator;
+@property(nonatomic, strong) NSTextField *pasteLabel;
 @end
 
 @interface MJAppDelegate : NSObject <NSApplicationDelegate>
@@ -54,6 +57,31 @@ static void showMessage(NSWindow *window, NSString *title, NSString *message) {
     if (preferences[@"EditorLineSpacing"])
         self.editor.lineSpacing = [preferences[@"EditorLineSpacing"] doubleValue];
     [window.contentView addSubview:self.editor];
+    self.pastePanel=[[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+    self.pastePanel.material=NSVisualEffectMaterialHUDWindow;
+    self.pastePanel.blendingMode=NSVisualEffectBlendingModeWithinWindow;
+    self.pastePanel.state=NSVisualEffectStateActive;
+    self.pastePanel.wantsLayer=YES;self.pastePanel.layer.cornerRadius=8;
+    self.pastePanel.translatesAutoresizingMaskIntoConstraints=NO;self.pastePanel.hidden=YES;
+    self.pasteLabel=[NSTextField labelWithString:@""];
+    self.pasteLabel.textColor=NSColor.whiteColor;self.pasteLabel.translatesAutoresizingMaskIntoConstraints=NO;
+    self.pasteIndicator=[[NSProgressIndicator alloc] initWithFrame:NSZeroRect];
+    self.pasteIndicator.style=NSProgressIndicatorStyleBar;self.pasteIndicator.minValue=0;self.pasteIndicator.maxValue=100;
+    self.pasteIndicator.translatesAutoresizingMaskIntoConstraints=NO;
+    [self.pastePanel addSubview:self.pasteLabel];[self.pastePanel addSubview:self.pasteIndicator];
+    [window.contentView addSubview:self.pastePanel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.pastePanel.centerXAnchor constraintEqualToAnchor:window.contentView.centerXAnchor],
+        [self.pastePanel.bottomAnchor constraintEqualToAnchor:window.contentView.bottomAnchor constant:-18],
+        [self.pastePanel.widthAnchor constraintEqualToConstant:360],
+        [self.pasteLabel.leadingAnchor constraintEqualToAnchor:self.pastePanel.leadingAnchor constant:14],
+        [self.pasteLabel.trailingAnchor constraintEqualToAnchor:self.pastePanel.trailingAnchor constant:-14],
+        [self.pasteLabel.topAnchor constraintEqualToAnchor:self.pastePanel.topAnchor constant:10],
+        [self.pasteIndicator.leadingAnchor constraintEqualToAnchor:self.pastePanel.leadingAnchor constant:14],
+        [self.pasteIndicator.trailingAnchor constraintEqualToAnchor:self.pastePanel.trailingAnchor constant:-14],
+        [self.pasteIndicator.topAnchor constraintEqualToAnchor:self.pasteLabel.bottomAnchor constant:6],
+        [self.pasteIndicator.bottomAnchor constraintEqualToAnchor:self.pastePanel.bottomAnchor constant:-10],
+    ]];
     NSString *executable = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"editor/bin/joe"];
     NSError *error;
     self.session = [[MJEditorSession alloc] initWithExecutable:executable file:file error:&error];
@@ -65,6 +93,25 @@ static void showMessage(NSWindow *window, NSString *title, NSString *message) {
 }
 - (void)editorContentChanged:(MJEditorSession *)session { self.editor.needsDisplay = YES; }
 - (void)editor:(MJEditorSession *)session damagedRect:(VTermRect)rect { [self.editor invalidateTerminalRect:rect]; }
+- (void)editor:(MJEditorSession *)session pasteProgress:(double)progress phase:(MJPasteProgressPhase)phase {
+    if (phase==MJPasteProgressHidden) {
+        [self.pasteIndicator stopAnimation:nil];self.pastePanel.hidden=YES;return;
+    }
+    if (phase==MJPasteProgressFailed) {
+        [self.pasteIndicator stopAnimation:nil];self.pastePanel.hidden=YES;
+        showMessage(self.window,@"粘贴状态未确认",@"编辑器没有确认这次粘贴已经完成。内容可能仍在处理中，请稍后检查后再继续操作。");
+        return;
+    }
+    self.pastePanel.hidden=NO;
+    if (phase==MJPasteProgressSending) {
+        [self.pasteIndicator stopAnimation:nil];self.pasteIndicator.indeterminate=NO;
+        self.pasteIndicator.doubleValue=progress*100;
+        self.pasteLabel.stringValue=[NSString stringWithFormat:@"正在传输粘贴内容… %.0f%%",progress*100];
+    } else {
+        self.pasteIndicator.indeterminate=YES;[self.pasteIndicator startAnimation:nil];
+        self.pasteLabel.stringValue=@"编辑器正在写入粘贴内容…";
+    }
+}
 - (void)editor:(MJEditorSession *)session stateChanged:(NSDictionary *)state {
     NSString *path = state[@"file"];
     NSDictionary *previous=self.previousState;
