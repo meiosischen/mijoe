@@ -91,17 +91,23 @@ static void showMessage(NSWindow *window, NSString *title, NSString *message) {
     [window makeKeyAndOrderFront:nil];
     return self;
 }
-- (void)editorContentChanged:(MJEditorSession *)session { self.editor.needsDisplay = YES; }
-- (void)editor:(MJEditorSession *)session damagedRect:(VTermRect)rect { [self.editor invalidateTerminalRect:rect]; }
+- (void)editorContentChanged:(MJEditorSession *)session { if (!self.editor.displayFrozen) self.editor.needsDisplay = YES; }
+- (void)editor:(MJEditorSession *)session damagedRect:(VTermRect)rect { if (!self.editor.displayFrozen) [self.editor invalidateTerminalRect:rect]; }
 - (void)editor:(MJEditorSession *)session pasteProgress:(double)progress phase:(MJPasteProgressPhase)phase {
     if (phase==MJPasteProgressHidden) {
-        [self.pasteIndicator stopAnimation:nil];self.pastePanel.hidden=YES;return;
+        [self.pasteIndicator stopAnimation:nil];self.pastePanel.hidden=YES;
+        [self.editor unfreezeDisplay];return;
     }
     if (phase==MJPasteProgressFailed) {
         [self.pasteIndicator stopAnimation:nil];self.pastePanel.hidden=YES;
-        showMessage(self.window,@"粘贴状态未确认",@"编辑器没有确认这次粘贴已经完成。内容可能仍在处理中，请稍后检查后再继续操作。");
+        NSAlert *alert=[NSAlert new];alert.messageText=@"粘贴状态未确认";
+        alert.informativeText=@"编辑器没有确认这次粘贴已经完成。内容可能仍在处理中；继续后将显示当前内容。";
+        [alert addButtonWithTitle:@"显示当前内容"];
+        __weak typeof(self) weakSelf=self;
+        [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response){ [weakSelf.editor unfreezeDisplay]; }];
         return;
     }
+    if (!self.editor.displayFrozen) [self.editor freezeDisplay];
     self.pastePanel.hidden=NO;
     if (phase==MJPasteProgressSending) {
         [self.pasteIndicator stopAnimation:nil];self.pasteIndicator.indeterminate=NO;

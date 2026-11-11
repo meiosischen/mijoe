@@ -20,6 +20,8 @@ static const CGFloat padding = 8;
     CGFloat _scrollRemainder;
     NSInteger _pendingScroll;
     BOOL _scrollScheduled;
+    NSImage *_frozenDisplay;
+    NSString *_frozenAccessibilityValue;
 
 }
 @end
@@ -41,6 +43,7 @@ static const CGFloat padding = 8;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
+- (BOOL)displayFrozen { return _frozenDisplay!=nil; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
 - (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
@@ -93,6 +96,21 @@ static const CGFloat padding = 8;
     pixels=NSIntersectionRect(NSInsetRect(pixels,-_cellWidth,-halo),self.bounds);
     if (!NSIsEmptyRect(pixels)) [self setNeedsDisplayInRect:pixels];
 }
+- (void)freezeDisplay {
+    if (_frozenDisplay || NSIsEmptyRect(self.bounds)) return;
+    [self displayIfNeeded];
+    NSBitmapImageRep *bitmap=[self bitmapImageRepForCachingDisplayInRect:self.bounds];
+    if (!bitmap) return;
+    [self cacheDisplayInRect:self.bounds toBitmapImageRep:bitmap];
+    NSImage *image=[[NSImage alloc] initWithSize:self.bounds.size];
+    [image addRepresentation:bitmap];_frozenDisplay=image;
+    _frozenAccessibilityValue=[self.session.screenText copy];
+    self.needsDisplay=YES;
+}
+- (void)unfreezeDisplay {
+    if (!_frozenDisplay) return;
+    _frozenDisplay=nil;_frozenAccessibilityValue=nil;self.needsDisplay=YES;
+}
 - (MJRenderGlyph *)glyphForCell:(VTermScreenCell)cell color:(NSColor *)color cursor:(BOOL)cursor {
     struct { uint32_t chars[VTERM_MAX_CHARS_PER_CELL],rgb; unsigned char bold,underline,strike; } key;
     memset(&key,0,sizeof(key)); memcpy(key.chars,cell.chars,sizeof(key.chars));
@@ -114,6 +132,12 @@ static const CGFloat padding = 8;
 }
 - (void)drawRect:(NSRect)dirty {
     [(self.session.textBackground ?: NSColor.blackColor) setFill]; NSRectFill(dirty);
+    if (_frozenDisplay) {
+        [_frozenDisplay drawInRect:self.bounds fromRect:NSMakeRect(0,0,_frozenDisplay.size.width,_frozenDisplay.size.height)
+                         operation:NSCompositingOperationCopy fraction:1 respectFlipped:YES
+                             hints:@{NSImageHintInterpolation:@(NSImageInterpolationNone)}];
+        return;
+    }
     if (!self.session) return;
     int rows,columns;vterm_get_size(self.session.terminal,&rows,&columns);
     BOOL fullPaint=NSContainsRect(dirty,self.bounds);
@@ -324,5 +348,5 @@ static const CGFloat padding = 8;
     [NSApp.delegate application:NSApp openFiles:[urls valueForKey:@"path"]];
     return YES;
 }
-- (NSString *)accessibilityValue { return [self.session screenText]; }
+- (NSString *)accessibilityValue { return _frozenAccessibilityValue ?: [self.session screenText]; }
 @end

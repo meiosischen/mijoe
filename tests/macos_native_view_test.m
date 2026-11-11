@@ -22,6 +22,12 @@ static BOOL waitFor(BOOL (^predicate)(void)) {
         [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
     return predicate();
 }
+static NSData *renderPixels(NSView *view) {
+    NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    if (!bitmap) return nil;
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+    return [NSData dataWithBytes:bitmap.bitmapData length:(NSUInteger)bitmap.bytesPerRow*bitmap.pixelsHigh];
+}
 static NSDictionary *request(MJEditorSession *session, int action, NSString *path) {
     __block NSDictionary *response=nil;
     [session request:action path:path completion:^(NSDictionary *value) { response=value; }];
@@ -151,6 +157,23 @@ int main(int argc, const char *argv[]) {
             check([compatibilityState[@"mode"] isEqual:@"I"],@"raw UTF-8 paste keeps CR LF tab control and Unicode inside Insert mode");
             check([request(pasteSession,MIJOE_GUI_SAVE,nil)[@"ok"] boolValue] && [[NSString stringWithContentsOfFile:pasteFile encoding:NSUTF8StringEncoding error:NULL] isEqual:compatibilityText],@"raw UTF-8 paste preserves CRLF CR tab control and Unicode exactly");
             check([request(pasteSession,MIJOE_GUI_UNDO,nil)[@"ok"] boolValue] && [request(pasteSession,MIJOE_GUI_SAVE,nil)[@"ok"] boolValue] && [NSData dataWithContentsOfFile:pasteFile].length==0,@"compatibility paste remains one undo unit");
+            [pasteView freezeDisplay];
+            NSData *frozenPixels=renderPixels(pasteView);
+            NSString *frozenAccessibility=pasteView.accessibilityValue;
+            check(pasteView.displayFrozen && frozenPixels.length,@"large-paste display freeze captures the current editor pixels");
+            [pasteSession pasteText:@"FROZEN-DISPLAY-PROBE\n"];
+            check([request(pasteSession,MIJOE_GUI_STATUS,nil)[@"changed"] boolValue],@"terminal model continues consuming input behind the frozen display");
+            check([renderPixels(pasteView) isEqualToData:frozenPixels],@"frozen display hides terminal changes while paste work continues");
+            check([pasteView.accessibilityValue isEqual:frozenAccessibility],@"frozen display also hides intermediate terminal text from accessibility");
+            NSSize frozenSize=pasteView.frame.size;
+            [pasteView setFrameSize:NSMakeSize(frozenSize.width+80,frozenSize.height+40)];
+            check(pasteView.displayFrozen && renderPixels(pasteView).length,@"frozen snapshot remains opaque while the editor is resized");
+            [pasteView setFrameSize:frozenSize];
+            check([renderPixels(pasteView) isEqualToData:frozenPixels],@"resize and exposure restore only the frozen editor snapshot");
+            [pasteView unfreezeDisplay];
+            check(!pasteView.displayFrozen && ![renderPixels(pasteView) isEqualToData:frozenPixels],@"unfreezing performs one final render from the completed terminal model");
+            check(![pasteView.accessibilityValue isEqual:frozenAccessibility],@"accessibility publishes the final terminal text only after unfreezing");
+            check([request(pasteSession,MIJOE_GUI_UNDO,nil)[@"ok"] boolValue] && [request(pasteSession,MIJOE_GUI_SAVE,nil)[@"ok"] boolValue] && [NSData dataWithContentsOfFile:pasteFile].length==0,@"display freezing does not alter paste undo semantics");
         } @finally {
             [pasteboard500 clearContents];if(savedPasteboard500.count)[pasteboard500 writeObjects:savedPasteboard500];
         }
