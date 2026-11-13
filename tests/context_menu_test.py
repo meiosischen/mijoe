@@ -76,7 +76,18 @@ class ContextMenuTests(unittest.TestCase):
         text=':123 "two words" \\ [x].* | tail'
         self.open((text+'\n'+text+'\n').encode());self.select(text)
         self.right(True);r=self.state('jj\r')
+        self.assertEqual(r['contextKind'],4);self.assertEqual(r['contextCount'],16)
+        r=self.state('\r')
         self.assertEqual(r['temporaryHighlights'],1);self.assertFalse(r['changed'])
+
+    def test_color_picker_cancel_and_two_clear_actions(self):
+        self.open(b'alpha beta\nalpha beta\n');self.select('alpha')
+        self.right();r=self.state('jj\r');self.assertEqual(r['contextCount'],16)
+        r=self.state('\x1b');self.assertEqual(r['temporaryHighlights'],0)
+        self.right();r=self.state('jj\rj\r');self.assertEqual(r['temporaryHighlights'],1)
+        self.state('\x1b:set-hl #123456 beta\rgg0v4l')
+        self.right();r=self.state('jjj\r');self.assertEqual(r['temporaryHighlights'],1)
+        self.right();r=self.state('jjjj\r');self.assertEqual(r['temporaryHighlights'],0)
 
     def test_no_selection_menu_always_has_two_final_items(self):
         r=self.right();self.assertEqual(r['contextCount'],2)

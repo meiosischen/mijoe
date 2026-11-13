@@ -234,7 +234,7 @@ int main(int argc, const char *argv[]) {
             check([[pasteboard stringForType:NSPasteboardTypeString] isEqual:@"bas"],@"native context Copy writes the actual selection into the system clipboard");
             [view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"j\r"];
             check([request(session,MIJOE_GUI_STATUS,nil)[@"grepCount"] intValue]==1,@"native selection grep opens the existing literal result picker");
-            [session sendText:@"\x1bgg0v2l"];[view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"jj\r\x1b"];
+            [session sendText:@"\x1bgg0v2l"];[view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"jj\r\r\x1b"];
             check([request(session,MIJOE_GUI_STATUS,nil)[@"temporaryHighlights"] intValue]==1 && coloredText(session,@"bas",0x000000,0xffff00),@"context highlight shows the selected phrase in yellow even after grep search overlays");
             [session sendText:@"\x1b:clear-hl\r"];
             [session sendText:@"\x1bgg0"];request(session,MIJOE_GUI_STATUS,nil);

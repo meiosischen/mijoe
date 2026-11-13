@@ -57,6 +57,13 @@ int main(int argc,const char **argv) {
         [s sendText:@":clear-hl\r:set-hl gogogo 123\r"];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return colored(s,@"gogogo",0x000000,0xffff00)==3 && colored(s,@"123",0x000000,0xffff00)==3;}),@"unquoted terms highlight separately, including literal substrings");
         check(!cellBG(s,1,6,0xffff00),@"spaces between separate terms are not highlighted");
+        [s sendText:@":set-hl #12Ab34 gogogo\r:set-hl #FEDCBA 123\r"];request(s,MIJOE_GUI_STATUS,nil);
+        check(waitFor(^BOOL{return cellBG(s,1,0,0x12ab34) && cellBG(s,1,7,0xfedcba);}),@"independent literal backgrounds preserve exact arbitrary RGB values");
+        [s sendText:@":set-hl #BADHEX gogogo\r"];request(s,MIJOE_GUI_STATUS,nil);
+        check(cellBG(s,1,0,0x12ab34) && [s.state[@"temporaryHighlights"] intValue]==2,@"invalid color leaves existing highlights unchanged");
+        [s sendText:@":clear-hl gogogo\r"];request(s,MIJOE_GUI_STATUS,nil);
+        check(waitFor(^BOOL{return cellBG(s,1,0,0x222222) && cellBG(s,1,7,0xfedcba) && [s.state[@"temporaryHighlights"] intValue]==1;}),@"targeted clear preserves other literal colors");
+        [s sendText:@":set-hl gogogo 123\r"];request(s,MIJOE_GUI_STATUS,nil);
         [s sendText:@"gg0v2l"];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return cellBG(s,1,0,0xe8e8e8) && cellBG(s,1,4,0xffff00);}),@"Visual selection takes priority over a temporary match");
         [s sendText:@"\x1b/gogogo\r"];request(s,MIJOE_GUI_STATUS,nil);
@@ -83,10 +90,12 @@ int main(int argc,const char **argv) {
         check(!cellBG(s,5,80,0xffff00),@"line highlighting does not bleed below the selected lines");
         [s sendText:@":clear-hl\r:set-hl \":1\"\r"];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return temporary(s,@":1") && !temporary(s,@"first row");}),@"quoted colon-number remains a literal substring");
-        openText(s,[dir stringByAppendingPathComponent:@"line-wrap.txt"],@"first\nsecond\nabcdefghijk\nlast\n");
+        int wrapRows,wrapColumns;vterm_get_size(s.terminal,&wrapRows,&wrapColumns);
+        NSString *longLine=[@"abcdefgh" stringByPaddingToLength:wrapColumns withString:@"x" startingAtIndex:0];
+        openText(s,[dir stringByAppendingPathComponent:@"line-wrap.txt"],[NSString stringWithFormat:@"first\nsecond\n%@ijk\nlast\n",longLine]);
         [s sendText:@"\x14R8\r:set wrap\r:set-hl :3\r"];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return temporary(s,@"abcdefgh") && temporary(s,@"ijk");}),@"all soft-wrapped segments of a selected logical line are highlighted");
-        check(cellBG(s,3,80,0xffff00) && cellBG(s,4,80,0xffff00) && !cellBG(s,5,80,0xffff00),@"wrapped line padding is yellow without coloring the following logical line");
+        check(waitFor(^BOOL{return cellBG(s,3,80,0xffff00) && cellBG(s,4,80,0xffff00) && !cellBG(s,5,80,0xffff00);}),@"wrapped line padding is yellow without coloring the following logical line");
         [s sendText:@":set nowrap\r"];request(s,MIJOE_GUI_STATUS,nil);
         openText(s,[dir stringByAppendingPathComponent:@"line-eof.txt"],@"only");
         [s sendText:@":set-hl :1\r"];request(s,MIJOE_GUI_STATUS,nil);
@@ -115,7 +124,7 @@ int main(int argc,const char **argv) {
         openText(s,[dir stringByAppendingPathComponent:@"long.txt"],[longWord stringByAppendingString:@"!\n"]);
         [s sendText:[NSString stringWithFormat:@":set-hl %@\r$",longWord]];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return cellBG(s,1,0,0xffff00);}),@"a match beginning left of the horizontal viewport remains highlighted");
-        openText(s,[dir stringByAppendingPathComponent:@"wrap.txt"],@"gogogo 123 END\n");
+        openText(s,[dir stringByAppendingPathComponent:@"wrap.txt"],[[ @"" stringByPaddingToLength:wrapColumns-8 withString:@"x" startingAtIndex:0] stringByAppendingString:@"gogogo 123 END\n"]);
         [s sendText:@"\x14R8\r:set wrap\r:set-hl \"gogogo 123\"\r"];request(s,MIJOE_GUI_STATUS,nil);
         check(waitFor(^BOOL{return temporary(s,@"gogogo") && cellBG(s,2,0,0xffff00) && cellBG(s,2,1,0xffff00) && !cellBG(s,2,2,0xffff00);}),@"one literal remains highlighted across soft-wrapped display rows");
         NSString *large=[dir stringByAppendingPathComponent:@"large.log"];

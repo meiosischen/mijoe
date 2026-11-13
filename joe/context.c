@@ -6,15 +6,17 @@
 #include <dirent.h>
 #include <sys/wait.h>
 
-enum { CTX_MENU=1, CTX_FILES, CTX_DIRTY };
+enum { CTX_MENU=1, CTX_FILES, CTX_DIRTY, CTX_COLORS };
 static struct {
     BW *bw;
     int kind, x, y, width, height, selected, top, count, activate, dragging;
     char *selection, *directory, **files, *target;
-    int actions[5], saved, pasting;
+    int actions[7], saved, pasting;
     char error[180];
 } ctx;
 static int suppress_release;
+static const int highlight_colors[]={0xffff00,0xffa500,0xff0000,0xffc0cb,0xff00ff,0x800080,0x0000ff,0x00bfff,0x00ffff,0x008080,0x00ff00,0x008000,0x8b4513,0x808080,0xffffff,0x000000};
+static const char *highlight_labels[]={"黄色 #FFFF00","橙色 #FFA500","红色 #FF0000","粉色 #FFC0CB","品红 #FF00FF","紫色 #800080","蓝色 #0000FF","天蓝 #00BFFF","青色 #00FFFF","蓝绿 #008080","亮绿 #00FF00","绿色 #008000","棕色 #8B4513","灰色 #808080","白色 #FFFFFF","黑色 #000000"};
 
 int mj_context_active(void) { return ctx.kind!=0; }
 int mj_context_kind(void) { return ctx.kind; }
@@ -78,6 +80,7 @@ int mj_context_open(int x,int y)
     ctx.directory=context_directory(ctx.bw,&ctx.saved);
     ctx.selection=vim_context_selection(ctx.bw);
     if(ctx.selection) {ctx.actions[ctx.count++]=1;ctx.actions[ctx.count++]=2;ctx.actions[ctx.count++]=3;}
+    if(vim_temp_count(ctx.bw->b)){if(ctx.selection)ctx.actions[ctx.count++]=7;ctx.actions[ctx.count++]=6;}
     ctx.actions[ctx.count++]=4;ctx.actions[ctx.count++]=5;
     layout(maint);ttputs("\033[?25l");staupd=dostaupd=1;return 1;
 }
@@ -118,6 +121,8 @@ static void activate(void)
 {
     if(ctx.kind==CTX_MENU) {
         int action=ctx.actions[ctx.selected];
+        if(action==3){ctx.kind=CTX_COLORS;ctx.count=16;ctx.selected=ctx.top=0;layout(maint);updall();return;}
+        if(action==6){BW *bw=ctx.bw;context_close();vim_temp_clear(bw->b);updall();staupd=dostaupd=1;return;}
         if(action==4){open_picker();return;}
         if(action==5) {
             pid_t child;int status;
@@ -132,6 +137,9 @@ static void activate(void)
             BW *bw=ctx.bw;char *text=zdup(ctx.selection);
             context_close();vim_context_action(bw,action,text);joe_free(text);return;
         }
+    } else if(ctx.kind==CTX_COLORS) {
+        BW *bw=ctx.bw;char *text=zdup(ctx.selection);int color=highlight_colors[ctx.selected];
+        context_close();vim_context_action(bw,100+color,text);joe_free(text);return;
     } else if(ctx.kind==CTX_FILES) {
         if(!ctx.count)return;
         ctx.target=joe_malloc(strlen(ctx.directory)+strlen(ctx.files[ctx.selected])+2);
@@ -195,7 +203,7 @@ static char *display_text(const char *text,struct charmap *map)
 }
 int mj_context_render(Screen *screen)
 {
-    static const char *labels[]={"", "复制到剪贴板", "grep 选中文本", "set-hl 高亮全部选中文本", "切换文件…", "打开当前文件所在目录"};
+    static const char *labels[]={"", "复制到剪贴板", "grep 选中文本", "set-hl 高亮全部选中文本", "切换文件…", "打开当前文件所在目录", "取消高亮背景（当前文件全部）", "取消选中文本高亮背景"};
     static const char *dirty[]={"保存并切换", "不保存并切换（修改保留在缓冲区）", "取消"};
     int y,visible,thumb,start;
     SCRN *t=screen->t;
@@ -210,7 +218,7 @@ int mj_context_render(Screen *screen)
         const char *label="";
         if(!y) {
             if(ctx.kind==CTX_FILES){sprintf(title,"切换文件 %d/%d",ctx.count ? ctx.selected+1 : 0,ctx.count);label=title;}
-            else label=ctx.kind==CTX_DIRTY ? "当前文件有未保存的修改" : "右键菜单";
+            else label=ctx.kind==CTX_COLORS ? "选择高亮背景颜色" : ctx.kind==CTX_DIRTY ? "当前文件有未保存的修改" : "右键菜单";
             attr=(bg_menu&~FG_MASK)|FG_BCYAN|BOLD;
         } else if(y==ctx.height-1)label="↑↓ / PgUp PgDn / Enter / Esc";
         else if(y==ctx.height-2) {
@@ -218,8 +226,9 @@ int mj_context_render(Screen *screen)
             else if(ctx.kind==CTX_FILES)text=display_text(ctx.directory,locale_map);
         } else if(index<ctx.count) {
             if(ctx.kind==CTX_FILES)text=display_text(ctx.files[index],locale_map);
-            else label=ctx.kind==CTX_DIRTY ? dirty[index] : labels[ctx.actions[index]];
-            if(index==ctx.selected)attr=selectatr;
+            else label=ctx.kind==CTX_COLORS ? highlight_labels[index] : ctx.kind==CTX_DIRTY ? dirty[index] : labels[ctx.actions[index]];
+            if(ctx.kind==CTX_COLORS){attr=vim_temp_color(highlight_colors[index]);if(index==ctx.selected){sprintf(title,"> %s",label);label=title;}}
+            else if(index==ctx.selected)attr=selectatr;
             if(ctx.kind==CTX_MENU && ctx.actions[index]==5 && !ctx.saved){label="打开当前文件所在目录（未保存）";attr=bg_menu;}
         } else if(ctx.kind==CTX_FILES && !ctx.count && y==1)label="当前目录没有文件";
         if(text)label=text;
