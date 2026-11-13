@@ -11,6 +11,7 @@
 =Character	+Constant
 =CharacterEscape +Escape
 
+=Type
 =Keyword
 =Operator	+Keyword
 =Statement	+Keyword
@@ -315,6 +316,10 @@ done
 
 :ident Ident
 	*		idle	noeat strings
+	"async"	kw
+	"await"	kw
+	"dyn"		kw
+	"union"	struct
 	"abstract"	storage
 	"alignof"	kw
 	"as"		operator
@@ -368,12 +373,36 @@ done
 	"while"		loop
 	"yield"		stmt
 	
+	"bool"	primitive
+	"char"	primitive
+	"str"	primitive
+	"u8"	primitive
+	"u16"	primitive
+	"u32"	primitive
+	"u64"	primitive
+	"u128"	primitive
+	"usize"	primitive
+	"i8"	primitive
+	"i16"	primitive
+	"i32"	primitive
+	"i64"	primitive
+	"i128"	primitive
+	"isize"	primitive
+	"f32"	primitive
+	"f64"	primitive
+
 	# String/byte prefixes
 	"r"		raw_string_pre
 	"b"		byte_string_pre
 	"br"		raw_byte_string_pre
 done
 	"\c"	ident
+
+:stmt Statement
+	*		idle		noeat
+
+:primitive Type
+	*		idle		noeat
 
 :kw Keyword
 	*		idle		noeat
