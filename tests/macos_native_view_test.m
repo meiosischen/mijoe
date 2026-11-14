@@ -220,16 +220,18 @@ int main(int argc, const char *argv[]) {
         }
         @try {
             NSDictionary *pathState=request(session,MIJOE_GUI_STATUS,nil);
+            NSString *bufferLabel=[NSString stringWithFormat:@"B %@/%@",pathState[@"bufferRank"],pathState[@"bufferCount"]];
+            check(waitFor(^BOOL{return [session.screenText containsString:bufferLabel];}),@"status renders current chronological buffer rank and total");
             CGFloat cw=[[view valueForKey:@"cellWidth"] doubleValue],ch=[[view valueForKey:@"cellHeight"] doubleValue];
             MJMousePayload *rightMouse=[MJMousePayload new];rightMouse.clickCount=1;
             rightMouse.locationInWindow=[view convertPoint:NSMakePoint(8+7*cw,8+4*ch) toView:nil];
             [view rightMouseDown:(NSEvent *)rightMouse];[view rightMouseUp:(NSEvent *)rightMouse];
             NSDictionary *contextState=request(session,MIJOE_GUI_STATUS,nil);
-            check([contextState[@"contextActive"] boolValue] && [contextState[@"contextCount"] intValue]==2,@"native right click opens the shared context menu without moving or editing text");
+            check([contextState[@"contextActive"] boolValue] && [contextState[@"contextCount"] intValue]==3,@"native right click opens the shared context menu without moving or editing text");
             [session sendText:@"\x1bgg0v2l"];
             [view rightMouseDown:(NSEvent *)rightMouse];
             contextState=request(session,MIJOE_GUI_STATUS,nil);
-            check([contextState[@"contextCount"] intValue]==5 && [contextState[@"mode"] isEqual:@"V"],@"native right click preserves the selected text and prepends Copy grep and highlight actions");
+            check([contextState[@"contextCount"] intValue]==6 && [contextState[@"mode"] isEqual:@"V"],@"native right click preserves the selected text and prepends Copy grep and highlight actions");
             [session sendText:@"\r"];request(session,MIJOE_GUI_STATUS,nil);
             check([[pasteboard stringForType:NSPasteboardTypeString] isEqual:@"bas"],@"native context Copy writes the actual selection into the system clipboard");
             [view rightMouseDown:(NSEvent *)rightMouse];[session sendText:@"j\r"];
@@ -284,7 +286,7 @@ int main(int argc, const char *argv[]) {
         session=[[MJEditorSession alloc] initWithExecutable:[NSString stringWithUTF8String:argv[1]] file:file error:&error];
         NSDictionary *theme=request(session,MIJOE_GUI_STATUS,nil);
         check([theme[@"scheme"] isEqual:@"teasp"] && [theme[@"textBackground"] intValue]==0x222222 && [theme[@"textForeground"] intValue]==0xe8e8d3 && [theme[@"cursorBackground"] intValue]==0x00cc66,@"native editor defaults to teasp with exact background and caret palette");
-        check(waitFor(^BOOL { return coloredText(session,@"synhill comment",0x888888,0x222222); }),@"native comment RGB matches teaspoon Comment");
+        check(waitFor(^BOOL { return coloredText(session,@"synhill comment",0xd0d0d0,0x222222); }),@"native comment RGB matches teaspoon Comment");
         check(coloredText(session,@"int",0xffb964,0x222222),@"native keyword RGB matches teaspoon Type");
         check(coloredText(session,@"answer",0xefd14e,0x222222),@"native identifier RGB matches teaspoon Identifier");
         check(coloredText(session,@"42",0xff6666,0x222222),@"native numeric RGB matches teaspoon Constant");

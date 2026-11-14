@@ -56,7 +56,7 @@ class ContextMenuTests(unittest.TestCase):
             with self.subTest(terminal=terminal):
                 self.editor.send('\x1bgg0v2l')
                 before=self.call(4)['text']
-                r=self.right(terminal);self.assertTrue(r['contextActive']);self.assertEqual(r['contextCount'],5)
+                r=self.right(terminal);self.assertTrue(r['contextActive']);self.assertEqual(r['contextCount'],6)
                 self.assertEqual(r['contextSelected'],0)
                 r=self.state('\r');self.assertFalse(r['contextActive']);self.assertEqual(self.clipboard,before)
                 self.assertEqual(self.call(4)['text'],before)
@@ -102,8 +102,25 @@ class ContextMenuTests(unittest.TestCase):
         self.assertEqual(r['contextCount'],0)
         r=self.state('\x1b');self.assertEqual(r['file'],str(folder/'editable.rs'))
 
+    def test_buffer_picker_order_disabled_and_split_activation(self):
+        r=self.state();self.assertEqual((r['bufferRank'],r['bufferCount']),(1,1))
+        self.right();r=self.state('G\r');self.assertEqual(r['contextKind'],1)
+        self.state('\x1b')
+        first=self.editor.path
+        second=self.open(b'second\n')
+        r=self.state();self.assertEqual((r['bufferRank'],r['bufferCount']),(2,2))
+        self.right();r=self.state('G\r');self.assertEqual(r['contextKind'],5)
+        r=self.state('g\r');self.assertEqual(r['file'],str(first));self.assertEqual(r['bufferRank'],1)
+        self.editor.send('\x0bO')
+        self.editor.ex('e '+str(second));row=self.state()['pathRow']
+        self.right();self.state('G\r');r=self.state('g\r')
+        self.assertEqual(r['file'],str(first));self.assertNotEqual(r['pathRow'],row)
+        self.right();self.state('G\r');r=self.state('G\r')
+        self.assertEqual(r['file'],str(second));self.assertEqual(r['pathRow'],row)
+        self.assertEqual(r['bufferCount'],2)
+
     def test_no_selection_menu_always_has_two_final_items(self):
-        r=self.right();self.assertEqual(r['contextCount'],2)
+        r=self.right();self.assertEqual(r['contextCount'],3)
         self.assertFalse(self.state('\x1b')['contextActive'])
 
     def test_pasted_commands_cannot_activate_context_actions(self):
@@ -117,7 +134,7 @@ class ContextMenuTests(unittest.TestCase):
         for n in range(75):(self.directory/f'{n:03d}.bin').write_bytes(b'\0\xff\x01')
         special=self.directory/'000 spaces \' " \\ 中文\nname.bin';special.write_bytes(b'\0\xffbinary')
         (self.directory/'.hidden').write_text('hidden')
-        r=self.right();self.assertEqual(r['contextCount'],2)
+        r=self.right();self.assertEqual(r['contextCount'],3)
         r=self.state('\r');self.assertEqual(r['contextKind'],2);self.assertEqual(r['contextCount'],78)
         r=self.state('\x1b[6~');self.assertGreater(r['contextTop'],0)
         r=self.call(15,'-3');self.assertTrue(r['ok'])
@@ -150,7 +167,7 @@ class ContextMenuTests(unittest.TestCase):
 
     def test_unnamed_save_prompt_before_switch_and_disabled_reveal(self):
         self.editor.ex('enew');self.editor.send('iunsaved\x1b')
-        r=self.right();self.assertEqual(r['contextCount'],2)
+        r=self.right();self.assertEqual(r['contextCount'],3)
         r=self.state('j\r');self.assertTrue(r['contextActive'])
         self.state('\x1b')
         target,r=self.target_picker();self.assertEqual(r['contextKind'],3)

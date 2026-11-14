@@ -238,6 +238,8 @@ B *bprev(void)
 }
 
 /* Make a buffer out of a chain */
+static unsigned long opened_sequence;
+
 static B *bmkchn(H *chn, B *prop, off_t amnt, off_t nlines)
 {
 	B *b = (B *)alitem(&frebufs, SIZEOF(B));
@@ -250,6 +252,7 @@ static B *bmkchn(H *chn, B *prop, off_t amnt, off_t nlines)
 	mset((char *)b->marks, 0, SIZEOF(b->marks));
 	b->rdonly = 0;
 	b->vim_number = 0;
+    b->opened_order=++opened_sequence;
 	b->large = NULL; b->binary_file = 0;
     b->temporary_highlights = NULL;
 	b->orphan = 0;

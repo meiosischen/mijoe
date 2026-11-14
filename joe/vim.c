@@ -359,6 +359,21 @@ unsigned long vim_buffer_number(B *b)
 	return b->vim_number;
 }
 
+int vim_buffer_count(void)
+{
+ B *b;int n=0;for(b=bufs.link.next;b!=&bufs;b=b->link.next)if(!b->internal && !b->scratch)++n;return n;
+}
+int vim_buffer_rank(B *buffer)
+{
+ B *b;int rank=1;for(b=bufs.link.next;b!=&bufs;b=b->link.next)
+ if(!b->internal && !b->scratch && b->opened_order<buffer->opened_order)++rank;return rank;
+}
+B *vim_buffer_at(int rank)
+{
+ B *b;for(b=bufs.link.next;b!=&bufs;b=b->link.next)
+ if(!b->internal && !b->scratch && vim_buffer_rank(b)==rank)return b;return NULL;
+}
+
 const char *vim_mode_name(void)
 {
 	if (!vim_enabled) return "JOE";
@@ -1853,6 +1868,22 @@ static int switch_buffer(BW *bw, B *b)
 	rc = get_buffer_in_window(bw, b);
 	active_number = vim_buffer_number(b);
 	return rc;
+}
+
+int vim_buffer_activate(BW *bw,unsigned long number)
+{
+ B *b=numbered_buffer(number);W *w;
+ if(!b)return -1;
+ clear_visual();finish_unit();mode=VM_NORMAL;clear_pending();
+ if(bw->b==b)return 0;
+ w=maint->topwin;
+ do {
+  if((w->watom->what&TYPETW) && w->object && ((BW *)w->object)->b==b) {
+   maint->curwin=w;wfit(maint);active_number=vim_buffer_number(b);updall();staupd=dostaupd=1;return 0;
+  }
+  w=w->link.next;
+ }while(w!=maint->topwin);
+ return switch_buffer(bw,b);
 }
 
 static int open_file(BW *bw, const char *name)

@@ -83,5 +83,10 @@ void vim_gui_mouse_prepare(void);
 #define VIM_F5 0x200010
 #define VIM_F6 0x200011
 
+int vim_buffer_count(void);
+int vim_buffer_rank(B *buffer);
+B *vim_buffer_at(int rank);
+int vim_buffer_activate(BW *bw, unsigned long number);
+
 int vim_external_ready(void);
 #endif

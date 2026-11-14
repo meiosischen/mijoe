@@ -181,6 +181,8 @@ static void gui_report(unsigned long id, int ok, const char *error, const char *
         json=vsncpy(sv(json),sz(number));
         if (gui_clipboard_text) { json=vsncpy(sv(json),sz(",\"clipboardText\":")); json=gui_json_string(json,gui_clipboard_text); }
     }
+    sprintf(number,",\"bufferCount\":%d,\"bufferRank\":%d",vim_buffer_count(),vim_buffer_rank(bw->b));
+    json=vsncpy(sv(json),sz(number));
     sprintf(number,",\"softwrap\":%s,\"wrapWidth\":%d,\"hex\":%s",bw->o.softwrap ? "true" : "false",bwsoft_width(bw),bw->o.hex ? "true" : "false");
     json=vsncpy(sv(json),sz(number));
     sprintf(number, ",\"largePending\":%s,\"lazy\":%s,\"binary\":%s,\"normalAllowed\":%s",

@@ -774,6 +774,7 @@ static void disptw(W *w, int flg)
             else sprintf(progress," %d%%",percent);
             tw->staright=vsncpy(sv(tw->staright),sz(progress));
         }
+        { char buffers[48];sprintf(buffers," B %d/%d",vim_buffer_rank(bw->b),vim_buffer_count());tw->staright=vsncpy(sv(tw->staright),sz(buffers)); }
         { const char *macro_label=vim_macro_status(); if (macro_label) tw->staright=vsncpy(sv(tw->staright),sz(macro_label)); }
         { const char *label = lf_status(bw); if (label) tw->staright = vsncpy(sv(tw->staright),sz(label)); }
 #if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)

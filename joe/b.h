@@ -135,6 +135,7 @@ struct buffer {
 	struct large_file *large; /* Immutable source-file window, or NULL. */
 	int binary_file;
     struct vim_temporary_highlights *temporary_highlights; /* This open buffer only. */
+	unsigned long opened_order; /* Monotonic buffer creation order. */
 	unsigned long vim_number; /* Stable, session-local user buffer number. */
 	P	*bof;		/* Beginning of file pointer */
 	P	*eof;		/* End of file pointer */
