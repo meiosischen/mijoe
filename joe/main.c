@@ -546,6 +546,10 @@ int process_global_options()
 	return 0;
 }
 
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+static char *startup_directory;
+#endif
+
 void process_args()
 {
 	int c;
@@ -572,9 +576,18 @@ void process_args()
 					++c;
 			}
 		} else {
-			B *b = bfind(argv[c]);
-			BW *bw = NULL;
-			int er = berror;
+			B *b;
+            BW *bw = NULL;
+            int er;
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+            struct stat directory_status;
+            if(!stat(argv[c],&directory_status) && S_ISDIR(directory_status.st_mode)) {
+                if(!startup_directory)startup_directory=zdup(argv[c]);
+                backopt=0;continue;
+            }
+#endif
+            b = bfind(argv[c]);
+            er = berror;
 
 			/* This is too annoying */
 			/* set_current_dir(argv[c],1); */
@@ -830,6 +843,10 @@ int main(int argc, char **real_argv, const char * const *envv)
 
 	/* Send palette. */
 	jwSendPalette();
+#endif
+
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+    if(startup_directory){mj_context_directory((BW *)maint->curwin->object,startup_directory);joe_free(startup_directory);startup_directory=NULL;}
 #endif
 
 	/* Run the editor */

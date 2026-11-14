@@ -1859,6 +1859,10 @@ static int open_file(BW *bw, const char *name)
 {
 	B *b;
 	int error, rc;
+#if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
+    if(name && *name){struct stat st;const char *path=dequote(name);
+        if(!stat(path,&st) && S_ISDIR(st.st_mode))return mj_context_directory(bw,path);}
+#endif
 	b = bfind(name);
 	error = berror;
 	if (error && error != -1) {

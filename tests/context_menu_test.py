@@ -89,6 +89,19 @@ class ContextMenuTests(unittest.TestCase):
         self.right();r=self.state('jjj\r');self.assertEqual(r['temporaryHighlights'],1)
         self.right();r=self.state('jjjj\r');self.assertEqual(r['temporaryHighlights'],0)
 
+    def test_directory_path_opens_shared_picker(self):
+        folder=self.directory/'目录 with spaces';folder.mkdir()
+        (folder/'editable.rs').write_text('fn main() {}\n')
+        (folder/'nested').mkdir()
+        self.editor.ex('e '+str(folder))
+        r=self.state();self.assertEqual(r['contextKind'],2);self.assertEqual(r['contextCount'],1)
+        r=self.state('\r');self.assertEqual(r['file'],str(folder/'editable.rs'))
+        self.assertFalse(r['changed'])
+        empty=folder/'nested'
+        self.editor.ex('e '+str(empty));r=self.state()
+        self.assertEqual(r['contextCount'],0)
+        r=self.state('\x1b');self.assertEqual(r['file'],str(folder/'editable.rs'))
+
     def test_no_selection_menu_always_has_two_final_items(self):
         r=self.right();self.assertEqual(r['contextCount'],2)
         self.assertFalse(self.state('\x1b')['contextActive'])

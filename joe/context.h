@@ -3,6 +3,7 @@
 #define MIJOE_CONTEXT_H
 #if defined(__APPLE__) && defined(MIJOE_PORTABLE_MACOS)
 int mj_context_open(int x, int y);
+int mj_context_directory(BW *bw, const char *path);
 int mj_context_active(void);
 int mj_context_kind(void);
 int mj_context_count(void);

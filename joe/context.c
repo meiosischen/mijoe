@@ -106,6 +106,14 @@ static void open_picker(void)
     if(ctx.count)qsort(ctx.files,ctx.count,sizeof(char *),compare_names);
     ctx.error[0]=0;layout(maint);updall();
 }
+int mj_context_directory(BW *bw,const char *path)
+{
+    DIR *probe=opendir(path);
+    if(!probe){msgnw(bw->parent,"Cannot read directory (permissions or missing path).");return -1;}
+    closedir(probe);
+    context_close();ctx.bw=bw;ctx.directory=zdup(path);ctx.kind=CTX_MENU;
+    open_picker();ttputs("\033[?25l");staupd=dostaupd=1;return 0;
+}
 static void switch_file(int save)
 {
     BW *bw=ctx.bw;

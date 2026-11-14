@@ -406,7 +406,7 @@ static void showMessage(NSWindow *window, NSString *title, NSString *message) {
 }
 - (void)newDocument:(id)sender { [self openFile:nil]; }
 - (void)openDocument:(id)sender {
-    NSOpenPanel *panel=[NSOpenPanel openPanel]; panel.allowsMultipleSelection=YES; panel.canChooseDirectories=NO;
+    NSOpenPanel *panel=[NSOpenPanel openPanel]; panel.allowsMultipleSelection=YES; panel.canChooseDirectories=YES;
     void (^finished)(NSModalResponse)=^(NSModalResponse response) { if (response==NSModalResponseOK) for (NSURL *url in panel.URLs) [self openFile:url.path]; };
     if (NSApp.keyWindow) [panel beginSheetModalForWindow:NSApp.keyWindow completionHandler:finished];
     else [panel beginWithCompletionHandler:finished];
