@@ -50,7 +50,7 @@
 =Builtin 14
 =Variable 11
 =StringVariable 11
-=Comment 7
+=Comment 15
 =TODO 15/0 bold
 =Keyword 9
 =Statement 9
@@ -110,7 +110,7 @@
 =Builtin 215
 =Variable 221 italic
 =StringVariable 221 italic
-=Comment 244 italic
+=Comment 252 italic
 =TODO 197 bold
 =Keyword 44
 =Statement 44
@@ -186,7 +186,7 @@
 =Builtin $ffb454
 =Variable $efd14e italic
 =StringVariable $efd14e italic
-=Comment $888888 italic
+=Comment $d0d0d0 italic
 =TODO $ff0066 bold
 =Keyword $00C7E7
 =Statement $00C7E7

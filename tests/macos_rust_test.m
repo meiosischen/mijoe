@@ -44,6 +44,7 @@ int main(int argc,const char **argv) {
   for(NSString *word in @[@"async",@"await",@"dyn",@"return"])
    check(waitFor(^BOOL{return colored(s,word,0x00c7e7,0x222222)>0;}),[NSString stringWithFormat:@"Rust keyword %@ renders automatically for .rs",word]);
   check(waitFor(^BOOL{return colored(s,@"u128",0xffb964,0x222222)>0;}),@"Rust primitive type has its type color");
+  check(waitFor(^BOOL{return colored(s,@"// comment",0xd0d0d0,0x222222)>0;}),@"comments use bright gray against the dark background");
   check(![request(s,MIJOE_GUI_STATUS,nil)[@"changed"] boolValue],@"syntax highlighting does not modify source");
   check([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL] isEqual:source],@"source bytes preserved");
   request(s,MIJOE_GUI_DISCARD,nil);check(waitFor(^BOOL{return !s.running;}),@"owned Rust session exits");
