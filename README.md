@@ -10,18 +10,62 @@
 默认主题为 `teasp`，使用 teaspoon.vim 的原始配色；文本和日志识别 `WARN`、`ERROR`。
 用 `:colors teasp` 切换，或用 `:colors` 打开主题列表；显式配置及已保存的主题选择优先。
 
-macOS 原生独立窗口：运行 `python3 tools/build_macos_app.py --install`，然后打开
-`~/Applications/MiJoe.app`。支持原生菜单、打开/保存对话框、系统剪贴板及中文输入法接口。
+## 从源码编译 MiJoe
 
-macOS 终端版可运行 `python3 tools/build_macos.py`，成功后自动校验 `/usr/local/bin/mj` 软链。
-首次需按提示用管理员身份创建链接；之后编译会自动更新命令。也可双击生成的
-`build/macos/MiJoe-macOS-arm64/启动MiJoe.command`。详见 [macOS 说明](macos/README.md)。
+以下命令均从仓库根目录开始执行。
 
-本目录已增加 JOE for Windows 4.6 的 Visual C++ 6.0 移植版。打开
-[`windows/vc6/joewin.dsw`](windows/vc6/joewin.dsw)，选择 `joewin - Win32 Release`
-后编译即可。此 Windows 版本禁用了 `joewinpty` 弹出终端和 F1～F4，保留编辑、
-语法高亮、主题和普通外部命令。构建方法见 [VC6 说明](windows/vc6/README.md)，
-实测范围见 [验证记录](windows/vc6/verification.md)。
+### Linux 终端版
+
+需要 C 编译器、Make、Autoconf 和 Automake。以 Debian / Ubuntu 为例，先安装工具及终端开发库：
+
+```sh
+sudo apt-get update
+sudo apt-get install build-essential autoconf automake libncurses-dev
+```
+
+生成构建脚本，在独立目录编译并安装，再启动编辑器。安装位置在仓库内，无需管理员权限。
+
+```sh
+sh autojoe
+mkdir -p build/unix
+cd build/unix
+../../configure --prefix="$PWD/install"
+make -j4
+make install
+./install/bin/joe
+```
+
+### macOS 原生窗口和终端版
+
+需要 Xcode Command Line Tools、Python 3、Autoconf 和 Automake。首次配置可运行 `xcode-select --install`，安装完成后可用 Homebrew 运行 `brew install python autoconf automake`。
+
+**原生窗口版**会一并构建终端内核。先正常退出已安装的 MiJoe，再编译、安装并打开：
+
+```sh
+python3 tools/build_macos_app.py --install --no-command-link
+open ~/Applications/MiJoe.app
+```
+
+**仅构建终端版**可直接运行：
+
+```sh
+python3 tools/build_macos.py --no-command-link
+"./build/macos/MiJoe-macOS-$(uname -m)/bin/mijoe" README.md
+```
+
+要从任意目录用 `mj` 启动，省略构建命令中的 `--no-command-link`，首次按脚本提示创建 `/usr/local/bin/mj`。详见 [macOS 说明](macos/README.md)。
+
+### Windows 32 位版（Visual C++ 6.0）
+
+安装 Visual C++ 6.0，在已运行其 `VCVARS32.BAT` 的命令提示符中执行以下命令。Release 包含独立程序、主题和离线帮助。
+
+```bat
+cd windows\vc6
+build.bat Release package
+..\bin\vc6\Release\joe.exe
+```
+
+使用 VC6 图形界面时，打开 [joewin.dsw](windows/vc6/joewin.dsw)，选择 `joewin - Win32 Release`，按 F7 编译。Debug 和 DLL 的构建方法见 [VC6 说明](windows/vc6/README.md)。
 
 [User manual](https://sourceforge.net/p/joe-editor/mercurial/ci/default/tree/docs/man.md) 
 
