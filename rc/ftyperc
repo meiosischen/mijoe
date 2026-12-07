@@ -263,22 +263,37 @@
 -syntax ps
 -highlighter_context
 
- C language
+ C and Objective-C++
 [c]
 *.c
-*.cpp
-*.cc
-*.c++
- C language header file
 *.h
 *.h.in
-*.hpp
-*.h++
-*.hh
 *.mm
 -autoindent
 -title
 -syntax c
+-highlighter_context
+-smarthome
+-smartbacks
+-purify
+-single_quoted
+-c_comment
+-cpp_comment
+-text_delimiters #if|#ifdef|#ifndef=#elif=#else=#endif
+-cpara >#!;*/%
+
+ C++ and Circle
+[cpp]
+*.cpp
+*.cxx
+*.cc
+*.c++
+*.hpp
+*.h++
+*.hh
+-autoindent
+-title
+-syntax cpp
 -highlighter_context
 -smarthome
 -smartbacks

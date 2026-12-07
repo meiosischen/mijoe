@@ -194,6 +194,10 @@
 =Brace
 =Control
 
+:begin Idle
+	*	begin	noeat call=.language()
+
+.subr language
 :reset Idle
 	*		first		noeat
 	" \t"		reset
@@ -292,6 +296,108 @@ done
 	"{}"		brace		recolor=-1
 	",:;=()><[]*&|!~+\-%^"	control	recolor=-1
 
+.ifdef circle
+	"\i"	circle_ident	recolor=-1 buffer
+	"@"	meta_prefix	recolor=-1
+	"~"	after_tilde	recolor=-1
+.endif
+
+.ifdef circle
+:circle_ident Ident
+	*	ident	noeat strings
+	"char8_t"	type
+	"char16_t"	type
+	"char32_t"	type
+	"Self"	type
+	"alignas"	cppkw
+	"alignof"	cppkw
+	"constexpr"	cppkw
+	"consteval"	cppkw
+	"constinit"	cppkw
+	"decltype"	cppkw
+	"noexcept"	cppkw
+	"nullptr"	cppkw
+	"static_assert"	cppkw
+	"thread_local"	cppkw
+	"concept"	cppkw
+	"requires"	cppkw
+	"co_await"	cppkw
+	"co_return"	cppkw
+	"co_yield"	cppkw
+	"and"	cppkw
+	"and_eq"	cppkw
+	"bitand"	cppkw
+	"bitor"	cppkw
+	"compl"	cppkw
+	"not"	cppkw
+	"not_eq"	cppkw
+	"or"	cppkw
+	"or_eq"	cppkw
+	"xor"	cppkw
+	"xor_eq"	cppkw
+	"module"	cppkw
+	"import"	cppkw
+	"fn"	cppkw
+	"var"	cppkw
+	"dyn"	cppkw
+	"in"	cppkw
+	"as"	cppkw
+	"forward"	cppkw
+	"meta"	cppkw
+	"emit"	cppkw
+	"choice"	struct
+	"interface"	struct
+	"impl"	struct
+	"match"	cond
+done
+	"\c"	circle_ident
+
+:meta_prefix CppKeyword
+	*	idle	noeat
+	"\i"	meta_name	recolor=-1
+
+:meta_name CppKeyword
+	*	idle	noeat
+	"\c"	meta_name
+
+:after_tilde Control
+	*	idle	noeat
+	"\i"	trait_ident	buffer recolor=-1
+
+:trait_ident Ident
+	*	idle	noeat strings
+	"member_decl_strings"	cppkw
+	"tuple_elements"	cppkw
+	"to_underlying"	cppkw
+	"is_arithmetic"	cppkw
+	"is_copy_constructible"	cppkw
+	"is_default_constructible"	cppkw
+	"is_empty"	cppkw
+	"is_nothrow_default_constructible"	cppkw
+	"is_trivially_destructible"	cppkw
+	"member_types"	cppkw
+	"member_names"	cppkw
+	"member_count"	cppkw
+	"member_values"	cppkw
+	"enum_names"	cppkw
+	"enum_values"	cppkw
+	"enum_count"	cppkw
+	"is_enum"	cppkw
+	"is_class"	cppkw
+	"is_integral"	cppkw
+	"is_pointer"	cppkw
+	"type"	cppkw
+	"string"	cppkw
+	"remove_reference"	cppkw
+	"remove_cvref"	cppkw
+done
+	"\c"	trait_ident
+
+:circle_dot Control
+	*	idle	noeat
+	"."	control	recolor=-3
+.endif
+
 :outside_escape	Escape
 	*	idle
 
@@ -350,6 +456,9 @@ done
 
 :maybe_float Number
 	*		idle	recolor=-2	noeat
+.ifdef circle
+	"."	circle_dot	recolor=-2
+.endif
 	"0-9"		float		recolor=-2
 
 :float Number
@@ -520,3 +629,5 @@ done
 
 :struct Structure
 	*	idle	noeat
+
+.end

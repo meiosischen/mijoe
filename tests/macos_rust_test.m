@@ -1,4 +1,4 @@
-/* Real AppKit/PTY cells: literal overlays, viewport bounds and buffer lifetime. */
+/* Verify file-type selection and syntax colors in real AppKit/PTY cells. */
 #import "MJEditorView.h"
 static NSMutableArray *checks;
 static BOOL waitFor(BOOL (^p)(void)) {
@@ -32,6 +32,26 @@ static int colored(MJEditorSession *s,NSString *text,int fg,int bg) {
     }
     return count;
 }
+static void checkCircle(NSString *editor, NSString *directory, NSString *extension) {
+    NSString *path = [[directory stringByAppendingPathComponent:@"circle"] stringByAppendingPathExtension:extension];
+    NSString *source = @"#feature on choice\nchoice Value { int n; }\nfn probe() { return @meta T~member_types; }\n// choice match\n\"choice\"\n";
+    check([source writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL], @"create syntax fixture");
+    MJEditorSession *session = [[MJEditorSession alloc] initWithExecutable:editor file:path error:NULL];
+    MJEditorView *view = [[MJEditorView alloc] initWithFrame:NSMakeRect(0,0,1000,500)];
+    view.session = session;
+    request(session, MIJOE_GUI_STATUS, nil);
+    BOOL cpp = ![extension isEqualToString:@"c"];
+    check(waitFor(^BOOL { return colored(session, @"// choice match", 0xd0d0d0, 0x222222) > 0; }), @"comment rendered");
+    for (NSString *word in @[@"fn", @"member_types"])
+        check(waitFor(^BOOL { return colored(session, word, cpp ? 0x00c7e7 : 0xefd14e, 0x222222) > 0; }),
+              [NSString stringWithFormat:@"%@ color in .%@", word, extension]);
+    check(colored(session, @"int", 0xffb964, 0x222222) > 0, @"shared C and C++ type color");
+    if (cpp)
+        check(colored(session, @"@meta", 0x00c7e7, 0x222222) > 0, @"Circle meta expression");
+    check(colored(session, @"\"choice\"", 0xfaff8a, 0x222222) > 0, @"Circle word inside a string");
+    request(session, MIJOE_GUI_DISCARD, nil);
+    check(waitFor(^BOOL { return !session.running; }), @"syntax fixture closed");
+}
 int main(int argc,const char **argv) {
  @autoreleasepool {
   if(argc!=4)return 2;[NSApplication sharedApplication];checks=[NSMutableArray array];
@@ -48,6 +68,8 @@ int main(int argc,const char **argv) {
   check(![request(s,MIJOE_GUI_STATUS,nil)[@"changed"] boolValue],@"syntax highlighting does not modify source");
   check([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL] isEqual:source],@"source bytes preserved");
   request(s,MIJOE_GUI_DISCARD,nil);check(waitFor(^BOOL{return !s.running;}),@"owned Rust session exits");
+  for (NSString *extension in @[@"cxx", @"cpp", @"hpp", @"c"])
+      checkCircle(@(argv[1]), @(argv[2]), extension);
   [[NSJSONSerialization dataWithJSONObject:checks options:NSJSONWritingPrettyPrinted error:NULL] writeToFile:@(argv[3]) atomically:YES];
  }
  return 0;

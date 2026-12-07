@@ -1,0 +1,5 @@
+# C++ with Circle extensions
+=Idle
+
+:begin Idle
+	*	begin	noeat call=c.language(circle)

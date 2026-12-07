@@ -14,7 +14,7 @@ parser.add_argument("--line-percent",action="store_true",help="Run rendered logi
 parser.add_argument("--temp-highlight",action="store_true",help="Run temporary literal overlay and lifetime checks")
 parser.add_argument("--history",action="store_true",help="Run command history provenance, paging and persistence checks")
 parser.add_argument("--external-change",action="store_true",help="Run idle external-file notification and confirmation checks")
-parser.add_argument("--rust",action="store_true",help="Check Rust syntax colors")
+parser.add_argument("--rust", "--syntax", action="store_true", help="Check Rust, C and Circle C++ syntax colors")
 parser.add_argument("--directory",action="store_true",help="Check directory startup file picker")
 args=parser.parse_args()
 name="macos_directory_test" if args.directory else "macos_rust_test" if args.rust else "macos_external_change_test" if args.external_change else "macos_command_history_test" if args.history else "macos_temp_highlight_test" if args.temp_highlight else "macos_line_percent_test" if args.line_percent else "macos_substitute_test" if args.substitute else "macos_recent_test" if args.recent else "macos_softwrap_test" if args.softwrap else "macos_native_view_test"
