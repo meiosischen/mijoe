@@ -17,6 +17,11 @@ spec.loader.exec_module(motion_tests)
 sys.argv = arguments
 pty_tests = motion_tests.pty_tests
 CASES = [
+    ("delete-columns", "abcde\nABCDE\n12345\n", "l\x16jjld"),
+    ("delete-reversed-x", "abcde\nABCDE\n12345\n", "jjll\x16kklhx"),
+    ("delete-through-tab", "abcde\n\tX\n12345\n", "l\x16jjld"),
+    ("delete-skip-short", "abcde\na\n\n12345\n", "ll\x16jjjld"),
+    ("undo-column-delete", "abc\ndef\nghi\n", "l\x16jjxu"),
     ("insert-line-start", "abc\ndef\nghi\n", "\x16jjI// \x1b"),
     ("insert-current-column", "abcd\nefgh\nijkl\n", "ll\x16jjIX\x1b"),
     ("append-current-column", "abcd\nefgh\nijkl\n", "l\x16jjAX\x1b"),
@@ -80,6 +85,25 @@ class BlockTests(unittest.TestCase):
                 finally:
                     editor.close()
         (self.directory / "comparison.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
+
+    def test_equal_ranges(self):
+        source = b"if (ok) {\nvalue();\n  }\n"
+        for name, keys, expected in [
+            ("current", "j==", b"if (ok) {\n  value();\n  }\n"),
+            ("count", "j2==", b"if (ok) {\n  value();\n}\n"),
+            ("file", "gg=G", b"if (ok) {\n  value();\n}\n"),
+            ("visual", "jVj=", b"if (ok) {\n  value();\n}\n"),
+            ("undo", "gg=Gu", source),
+        ]:
+            with self.subTest(case=name):
+                directory = self.directory / name
+                directory.mkdir()
+                editor = pty_tests.Editor(directory, source, options=("-indentc", "32", "-istep", "2"))
+                try:
+                    editor.send(keys)
+                    self.assertEqual(editor.finish(), expected)
+                finally:
+                    editor.close()
 
     def test_readonly_block_insert_keeps_original(self):
         editor = pty_tests.Editor(self.directory, b"abc\ndef\n", options=("-rdonly",))

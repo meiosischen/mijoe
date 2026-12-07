@@ -1654,10 +1654,104 @@ static int registers_show(BW *bw, const char *filter)
     return inspection_open(bw,"MiJoe registers - :reg [names]",text);
 }
 
+/* Split a tab or double-width glyph only when a rectangle cuts through it. */
+static void delete_boundary(P *p, off_t col)
+{
+	P *end;
+	off_t next;
+	pcol(p, col);
+	if (piscol(p) >= col || piseol(p)) return;
+	end = pdup(p, "vim_column_end");
+	pgetc(end);
+	next = piscol(end);
+	bdel(p, end);
+	prm(end);
+	pfill(p, next, ' ');
+	pcol(p, col);
+}
+
+static int delete_visual_block(BW *bw)
+{
+	off_t first, last, left, right, line;
+	B *copy;
+	P *a, *z;
+	if (!writable(bw)) { clear_pending(); return -1; }
+	block_bounds(bw, &first, &last, &left, &right);
+	clear_visual();
+	mode = VM_NORMAL;
+	start_unit();
+	a = pdup(bw->cursor, "vim_block_left");
+	z = pdup(a, "vim_block_right");
+	copy = bmk(NULL);
+	for (line = first; line <= last; ++line) {
+		pline(a, line);
+		delete_boundary(a, left);
+		pset(z, a);
+		delete_boundary(z, right);
+		pcol(a, left);
+		if (line != first) binsc(copy->eof, '\n');
+		binsb(copy->eof, bcpy(a, z));
+		if (a->byte != z->byte) {
+			bdel(a, z);
+			recording_change = 1;
+		}
+	}
+	register_store(copy, bw->b->o.charmap, 0, 'd', first != last);
+	brm(copy);
+	prm(a); prm(z);
+	pline(bw->cursor, first); pcol(bw->cursor, left);
+	clear_pending(); finish_unit(); normal_cursor(bw);
+	return 0;
+}
+
+/* Follow the preceding nonblank line, with one indent step for delimiters. */
+static int equal_lines(BW *bw, off_t first, off_t last)
+{
+	P *p, *start;
+	off_t line, indent = 0, target, step;
+	int prev = 0, c;
+	if (!writable(bw)) return -1;
+	step = bw->o.istep * (bw->o.indentc == '\t' ? bw->o.tab : 1);
+	p = pdup(bw->cursor, "vim_equal_line");
+	start = pdup(p, "vim_equal_start");
+	line = first;
+	while (line > 0) {
+		pline(p, --line); first_nonblank(p);
+		if (!piseol(p)) break;
+	}
+	for (; line <= last; ++line) {
+		pline(p, line); first_nonblank(p);
+		c = brch(p);
+		if (line >= first) {
+			target = indent;
+			if (prev == '{' || prev == '[' || prev == '(') target += step;
+			if (c == '}' || c == ']' || c == ')') target = target > step ? target - step : 0;
+			if (piseol(p)) target = 0;
+			if (target != piscol(p)) {
+				pset(start, p); p_goto_bol(start);
+				bdel(start, p); pfill(start, target, bw->o.indentc);
+				pset(p, start); recording_change = 1;
+			}
+		}
+		if (piseol(p)) continue;
+		indent = piscol(p);
+		p_goto_eol(p);
+		do { prev = prgetc(p); } while (prev == ' ' || prev == '\t');
+	}
+	prm(start); prm(p);
+	pline(bw->cursor, first); first_nonblank(bw->cursor);
+	return 0;
+}
+
 static int operate(BW *bw, P *a, P *z, int op, int linewise)
 {
 	P *d;
 	int tail, ending = 0;
+	if (op == '=') {
+		off_t last = z->line;
+		if (last > a->line && pisbol(z)) --last;
+		return equal_lines(bw, a->line, last);
+	}
 	if (a->byte == z->byte && op != 'c') return 0;
 	if (op != 'y' && !writable(bw)) return -1;
 	yank_range(a, z, linewise, op);
@@ -3153,6 +3247,13 @@ static int dispatch(BW *bw, int key)
 	} else if (key == 'g') { g_pending = 1; return 0; }
 	if (find_kind(key) && !resolved_find) { find_pending = key; return 0; }
 	if (!resolved_find && (pending || visual_mode()) && (key=='i' || key=='a')) { object_pending=key; return 0; }
+	if (mode == VM_BLOCK && (key == 'd' || key == 'x')) return delete_visual_block(bw);
+	if (visual_mode() && key == '=') {
+		off_t first = anchor->line, last = bw->cursor->line;
+		clear_visual(); mode = VM_NORMAL; start_unit();
+		rc = equal_lines(bw, first < last ? first : last, first > last ? first : last);
+		clear_pending(); finish_unit(); normal_cursor(bw); return rc;
+	}
 	if (mode == VM_BLOCK && (key == 'I' || key == 'A')) return begin_block_insert(bw, key == 'A');
 	if (pending) {
 		int op = pending;
@@ -3182,7 +3283,7 @@ static int dispatch(BW *bw, int key)
 		}
 		z = pdup(bw->cursor, "vim_operator_z");
 		if (a->byte > z->byte) { P *t = a; a = z; z = t; }
-		if (linewise) line_range(a, z);
+		if (op == '=' || linewise) line_range(a, z);
 		else if (inclusive && !piseol(z)) pgetc(z);
 		/* dw at the end of a line must not join the next line. */
 		else if (key == 'w' && op != 'y' && z->line > a->line) {
@@ -3266,7 +3367,7 @@ static int dispatch(BW *bw, int key)
 	if (visual_mode()) { clear_pending(); message("Visual command not implemented"); return -1; }
 	switch (key) {
 	case 'i': case 'a': case 'I': case 'A': case 'o': case 'O': enter_insert(bw, key); return mode==VM_INSERT ? 0 : -1;
-	case 'd': case 'c': case 'y': pending = key; op_count = count; count = 0;
+	case '=': case 'd': case 'c': case 'y': pending = key; op_count = count; count = 0;
         if (selected_register!='"') { char echo[32]; sprintf(echo,"\"%c%c",selected_register,key); message(echo); }
         return 0;
 	case 'r': replace_pending = 1; return 0;
